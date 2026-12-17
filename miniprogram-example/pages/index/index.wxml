@@ -1,0 +1,27 @@
+<view class="container">
+  <view class="header">
+    <text class="title">🎮 娱乐小程序</text>
+    <text class="subtitle">欢迎体验趣味娱乐与小游戏</text>
+  </view>
+
+  <view class="card">
+    <block wx:if="{{isLogin}}">
+      <view class="user-info">
+        <image class="avatar" wx:if="{{userInfo.avatar_url}}" src="{{userInfo.avatar_url}}" mode="aspectFill"></image>
+        <view class="info-meta">
+          <text class="nickname">{{userInfo.nickname}}</text>
+          <text class="badge">娱乐金币: {{userInfo.coins}} 币</text>
+        </view>
+      </view>
+      <button class="action-btn" bindtap="handleGetCoins">查询账户与金币</button>
+      <button class="action-btn" bindtap="handleLogout">退出登录</button>
+    </block>
+
+    <block wx:else>
+      <view class="empty-state">
+        <text class="empty-text">您当前尚未登录，请点击下方按钮登录后畅享完整功能</text>
+      </view>
+      <button class="login-btn" type="primary" loading="{{loggingIn}}" disabled="{{loggingIn}}" bindtap="handleLogin">微信一键快捷登录</button>
+    </block>
+  </view>
+</view>

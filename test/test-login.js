@@ -1,0 +1,100 @@
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const config = require('../src/config');
+const { db } = require('../src/db');
+
+function api(method, route, body, token) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: 'localhost', port: 3000, path: route, method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    }, res => {
+      let text = ''; res.on('data', chunk => text += chunk);
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
+    });
+    req.on('error', reject); req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+}
+async function runLoginTests() {
+  const savedFetch = global.fetch;
+  const savedSecret = config.wechat.appSecret;
+  const savedMock = config.wechat.allowMockLogin;
+  config.wechat.appSecret = 'test-secret';
+  let response = { openid: 'login_regression_user', session_key: 'server-only-key' };
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url.includes('/cgi-bin/token')) return { ok: true, json: async () => ({ access_token: 'test-access', expires_in: 7200 }) };
+    if (url.includes('getuserphonenumber')) return { ok: true, json: async () => ({ errcode: 0, phone_info: { phoneNumber: '13800138000' } }) };
+    return { ok: true, json: async () => response };
+  };
+  try {
+    assert.equal((await api('POST', '/api/auth/wx-login', {})).status, 400);
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: {} })).status, 400);
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'c', userInfo: null })).status, 400);
+    let result = await api('POST', '/api/auth/wx-login', { loginCode: 'first-code' });
+    assert.equal(result.status, 200); assert.equal(result.body.code, 0);
+    assert.equal(result.body.data.isNewUser, true);
+    assert.ok(result.body.data.token);
+    assert.ok(!JSON.stringify(result.body).includes('server-only-key'));
+    const first = result.body.data;
+    result = await api('POST', '/api/auth/wx-login', { code: 'next-code', phoneCode: 'phone-code' });
+    assert.equal(result.body.data.isNewUser, false);
+    assert.equal(result.body.data.userInfo.id, first.userInfo.id);
+    assert.equal(result.body.data.phone, '13800138000');
+    assert.ok(calls.some(c => c.options && c.options.body === JSON.stringify({ code: 'phone-code' })));
+    assert.equal((await api('GET', '/api/auth/check', undefined, first.token)).body.data.isLogin, true);
+    assert.equal((await api('GET', '/api/user/profile', undefined, 'bad-token')).status, 401);
+    response = { errcode: 40029, errmsg: 'invalid code' };
+    result = await api('POST', '/api/auth/wx-login', { code: 'expired-code' });
+    assert.equal(result.status, 400); assert.equal(result.body.code, 40029);
+    response = {};
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'broken-response' })).status, 502);
+    response = { openid: 'login_regression_user', session_key: 'server-only-key' };
+    db.prepare('UPDATE users SET status = 0 WHERE id = ?').run(first.userInfo.id);
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'blocked-code' })).status, 403);
+    config.wechat.allowMockLogin = false;
+    assert.equal((await api('POST', '/api/auth/wx-login', { mockOpenid: 'forged-user' })).status, 400);
+    global.fetch = async () => { throw new Error('connection refused'); };
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'network-failure' })).status, 502);
+    config.wechat.appSecret = '';
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'missing-config' })).status, 503);
+    await testMiniProgram();
+    console.log('PASS: 微信登录注册、重复登录、手机号、鉴权、错误处理及前端登录回归测试');
+  } finally {
+    global.fetch = savedFetch; config.wechat.appSecret = savedSecret; config.wechat.allowMockLogin = savedMock;
+  }
+}
+async function testMiniProgram() {
+  const oldWx = global.wx; const oldGetApp = global.getApp;
+  const storage = new Map(); const app = { globalData: {} };
+  let requests = 0; let mode = 'success';
+  global.getApp = () => app;
+  global.wx = {
+    showLoading() {}, hideLoading() {}, showToast() {}, showModal() {},
+    getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value),
+    removeStorageSync: key => storage.delete(key),
+    login: options => options.success({ code: 'wx-code' }),
+    request(options) {
+      requests++;
+      if (mode === 'offline') return options.fail({ errMsg: 'offline' });
+      if (mode === 'expired') return options.success({ statusCode: 200, data: { code: 401 } });
+      options.success({ statusCode: 200, data: { code: 0, data: options.url.endsWith('/check') ?
+        { isLogin: true, userInfo: { nickname: '回归用户' } } :
+        { token: 'client-token', userInfo: { nickname: '回归用户' } } } });
+    },
+  };
+  try {
+    const auth = require('../miniprogram-example/utils/auth');
+    const request = require('../miniprogram-example/utils/request').request;
+    const one = auth.wxLoginAction(); const two = auth.wxLoginAction();
+    assert.equal(one, two); await one; assert.equal(requests, 1);
+    assert.equal(storage.get('token'), 'client-token'); assert.equal(app.globalData.isLogin, true);
+    assert.equal((await auth.checkLoginStatus()).isLogin, true);
+    mode = 'offline'; await auth.checkLoginStatus(); assert.equal(storage.get('token'), 'client-token');
+    mode = 'expired'; await assert.rejects(request({ url: '/private', silent: true }));
+    assert.equal(storage.has('token'), false); assert.equal(app.globalData.isLogin, false);
+    mode = 'success'; await auth.wxLoginAction(); auth.logout();
+    assert.equal(storage.has('token'), false); assert.equal(app.globalData.userInfo, null);
+  } finally { global.wx = oldWx; global.getApp = oldGetApp; }
+}
+module.exports = { runLoginTests };
