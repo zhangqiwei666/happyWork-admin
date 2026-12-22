@@ -4,6 +4,15 @@ process.env.DB_PATH = ':memory:';
 process.env.NODE_ENV = 'development';
 process.env.WX_ALLOW_MOCK_LOGIN = 'true';
 process.env.JWT_SECRET = 'automated-test-secret-only';
+// 内容审核也使用本地响应，测试不调用真实微信接口。
+global.fetch = async (url) => ({
+  ok: true,
+  json: async () => url.includes('/cgi-bin/token')
+    ? { access_token: 'test-access-token', expires_in: 7200 }
+    : url.includes('getuserphonenumber')
+      ? { errcode: 0, phone_info: { phoneNumber: '13800138000' } }
+      : { errcode: 0, result: { suggest: 'pass' } },
+});
 const app = require('../src/index');
 const { runTests } = require('./test-api');
 const { runMoodTests } = require('./test-mood');

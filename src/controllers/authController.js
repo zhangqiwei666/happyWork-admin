@@ -1,5 +1,5 @@
 const { code2Session, getPhoneNumber } = require('../utils/wechat');
-const { generateToken } = require('../utils/jwt');
+const { generateToken, revokeToken } = require('../utils/jwt');
 const { userModel } = require('../db');
 const config = require('../config');
 
@@ -171,11 +171,14 @@ async function updateProfile(req, res) {
 }
 
 // 退出登录
-async function logout(req, res) {
-  return res.status(200).json({
-    code: 0,
-    msg: '退出登录成功',
-  });
+function logout(req, res, next) {
+  try {
+    // 先持久化撤销记录，成功后才通知前端清除本地状态。
+    revokeToken(req.auth.token, req.auth.expiresAt);
+    return res.status(200).json({ code: 0, msg: '退出登录成功' });
+  } catch (error) {
+    next(error);
+  }
 }
 
 module.exports = {

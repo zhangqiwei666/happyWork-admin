@@ -20,11 +20,12 @@ async function runLoginTests() {
   const savedMock = config.wechat.allowMockLogin;
   config.wechat.appSecret = 'test-secret';
   let response = { openid: 'login_regression_user', session_key: 'server-only-key' };
+  let phoneFails = false;
   const calls = [];
   global.fetch = async (url, options) => {
     calls.push({ url, options });
     if (url.includes('/cgi-bin/token')) return { ok: true, json: async () => ({ access_token: 'test-access', expires_in: 7200 }) };
-    if (url.includes('getuserphonenumber')) return { ok: true, json: async () => ({ errcode: 0, phone_info: { phoneNumber: '13800138000' } }) };
+    if (url.includes('getuserphonenumber')) return { ok: true, json: async () => phoneFails ? { errcode: 40029 } : ({ errcode: 0, phone_info: { phoneNumber: '13800138000' } }) };
     return { ok: true, json: async () => response };
   };
   try {
@@ -42,7 +43,26 @@ async function runLoginTests() {
     assert.equal(result.body.data.userInfo.id, first.userInfo.id);
     assert.equal(result.body.data.phone, '13800138000');
     assert.ok(calls.some(c => c.options && c.options.body === JSON.stringify({ code: 'phone-code' })));
+    phoneFails = true;
+    assert.equal((await api('POST', '/api/auth/wx-login', { code: 'fresh-code', phoneCode: 'expired-phone-code' })).status, 400);
+    phoneFails = false;
     assert.equal((await api('GET', '/api/auth/check', undefined, first.token)).body.data.isLogin, true);
+    const secondToken = result.body.data.token;
+    assert.notEqual(first.token, secondToken, '同一秒签发的登录凭证也必须不同');
+    assert.equal((await api('POST', '/api/auth/logout', undefined, first.token)).status, 200);
+    assert.equal((await api('GET', '/api/user/profile', undefined, first.token)).status, 401);
+    assert.equal((await api('GET', '/api/auth/check', undefined, first.token)).body.data.isLogin, false);
+    assert.equal((await api('POST', '/api/auth/logout', undefined, first.token)).status, 401);
+    assert.equal((await api('POST', '/api/auth/logout')).status, 401);
+    assert.equal((await api('GET', '/api/user/profile', undefined, secondToken)).status, 200, '退出一个会话不影响其他会话');
+    const savedRevocation = db.prepare('SELECT * FROM revoked_tokens').get();
+    assert.equal(savedRevocation.token_hash.length, 64);
+    assert.notEqual(savedRevocation.token_hash, first.token);
+    const jwtPath = require.resolve('../src/utils/jwt');
+    delete require.cache[jwtPath];
+    assert.equal(require(jwtPath).verifyToken(first.token), null, '重新加载模块仍然识别已撤销凭证');
+    const renewed = await api('POST', '/api/auth/wx-login', { code: 'login-after-logout' });
+    assert.equal((await api('GET', '/api/user/profile', undefined, renewed.body.data.token)).status, 200);
     assert.equal((await api('GET', '/api/user/profile', undefined, 'bad-token')).status, 401);
     response = { errcode: 40029, errmsg: 'invalid code' };
     result = await api('POST', '/api/auth/wx-login', { code: 'expired-code' });
@@ -78,6 +98,10 @@ async function testMiniProgram() {
       requests++;
       if (mode === 'offline') return options.fail({ errMsg: 'offline' });
       if (mode === 'expired') return options.success({ statusCode: 200, data: { code: 401 } });
+      if (options.url.endsWith('/logout')) {
+        assert.equal(options.method, 'POST');
+        assert.equal(options.header.Authorization, 'Bearer client-token');
+      }
       options.success({ statusCode: 200, data: { code: 0, data: options.url.endsWith('/check') ?
         { isLogin: true, userInfo: { nickname: '回归用户' } } :
         { token: 'client-token', userInfo: { nickname: '回归用户' } } } });
@@ -93,8 +117,24 @@ async function testMiniProgram() {
     mode = 'offline'; await auth.checkLoginStatus(); assert.equal(storage.get('token'), 'client-token');
     mode = 'expired'; await assert.rejects(request({ url: '/private', silent: true }));
     assert.equal(storage.has('token'), false); assert.equal(app.globalData.isLogin, false);
-    mode = 'success'; await auth.wxLoginAction(); auth.logout();
+    mode = 'success'; await auth.wxLoginAction();
+    const beforeLogout = requests;
+    const firstLogout = auth.logout(); const secondLogout = auth.logout();
+    assert.equal(firstLogout, secondLogout);
+    await firstLogout;
+    assert.equal(requests, beforeLogout + 1);
     assert.equal(storage.has('token'), false); assert.equal(app.globalData.userInfo, null);
+    await auth.wxLoginAction();
+    mode = 'offline';
+    await assert.rejects(auth.logout());
+    assert.equal(storage.get('token'), 'client-token', '退出失败保留凭证，允许重试服务端撤销');
+    assert.equal(app.globalData.isLogin, true);
+    mode = 'expired';
+    await auth.logout();
+    assert.equal(storage.has('token'), false);
+    const beforeEmptyLogout = requests;
+    await auth.logout();
+    assert.equal(requests, beforeEmptyLogout, '未登录退出无需网络请求');
   } finally { global.wx = oldWx; global.getApp = oldGetApp; }
 }
 module.exports = { runLoginTests };

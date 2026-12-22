@@ -36,6 +36,13 @@ function initDb() {
 
     CREATE INDEX IF NOT EXISTS idx_users_openid ON users(openid);
 
+    -- 只保存已退出 Token 的摘要；重启服务后仍然生效。
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      token_hash TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expiry ON revoked_tokens(expires_at);
+
     -- 心情分享卡片表（全面兼容小程序 docs/card-share-api.md 规范）
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY,                   -- 随机不可猜测字符串，如 c_8f3a2b

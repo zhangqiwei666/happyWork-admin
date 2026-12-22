@@ -14,7 +14,7 @@
         </view>
       </view>
       <button class="action-btn" bindtap="handleGetCoins">查询账户与金币</button>
-      <button class="action-btn" bindtap="handleLogout">退出登录</button>
+      <button class="action-btn" loading="{{loggingOut}}" disabled="{{loggingOut}}" bindtap="handleLogout">退出登录</button>
     </block>
 
     <block wx:else>

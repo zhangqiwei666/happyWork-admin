@@ -84,7 +84,7 @@ npm test
   - 入参：`{ "loginCode": "xxxx" }` 或 `{ "code": "xxxx", "phoneCode": "xxxx" }`
   - 返回：`{ "code": 0, "data": { "token": "...", "openid": "...", "nickName": "...", "avatarUrl": "..." }, "msg": "登录成功" }`
 - **鉴权说明**：
-  - 小程序进入时若无本地 token，前端可直接弹出登录弹窗；
+  - 小程序启动时检查本地 token，未登录时显示微信快捷登录按钮；
   - 后续请求携带请求头：`Authorization: Bearer <token>`
   - 若 Token 失效，接口返回 `code: 401`，小程序拦截器会自动清除本地登录态并引导重新登录。
 

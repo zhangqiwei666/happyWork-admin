@@ -2,7 +2,7 @@ const app = getApp();
 const { wxLoginAction, logout } = require('../../utils/auth');
 const { request } = require('../../utils/request');
 Page({
-  data: { isLogin: false, userInfo: null, loggingIn: false },
+  data: { isLogin: false, userInfo: null, loggingIn: false, loggingOut: false },
   onLoad() {
     app.loginCheckReadyCallback = status => this.setData(status);
     if (app.loginReady) app.loginReady.then(() => this.syncSession());
@@ -18,7 +18,16 @@ Page({
     catch (err) { console.warn('登录未完成'); }
     finally { this.setData({ loggingIn: false }); }
   },
-  handleLogout() { logout(); this.syncSession(); },
+  async handleLogout() {
+    if (this.data.loggingOut) return;
+    this.setData({ loggingOut: true });
+    try {
+      await logout();
+      this.syncSession();
+      wx.showToast({ title: '退出登录成功', icon: 'success' });
+    } catch (err) { /* 退出失败保留登录态，工具层提示用户重试 */ }
+    finally { this.setData({ loggingOut: false }); }
+  },
   async handleGetCoins() {
     try {
       const res = await request({ url: '/api/user/profile', needAuth: true });

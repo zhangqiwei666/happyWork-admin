@@ -54,6 +54,8 @@ function requireAuth(req, res, next) {
 
   // 挂载到 req 对象供后续路由使用
   req.user = user;
+  // 退出接口使用中间件已验证的凭证，不能由请求体指定要撤销的 Token。
+  req.auth = { token, expiresAt: decoded.exp };
   next();
 }
 
