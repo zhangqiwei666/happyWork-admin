@@ -1,5 +1,22 @@
 const BASE_URL = 'http://localhost:3000';
 let prompting = false;
+// JSON 请求与上传共用失效处理；上传单独兼容后端现有业务码 200。
+function handleResponse(res, token, silent, resolve, reject, successCodes = [0]) {
+  const body = res.data || {};
+  if (res.statusCode === 401 || body.code === 401) {
+    if (wx.getStorageSync('token') === token) {
+      wx.removeStorageSync('token'); wx.removeStorageSync('userInfo');
+      const app = getApp(); const status = { isLogin: false, userInfo: null };
+      Object.assign(app.globalData, status);
+      if (app.loginCheckReadyCallback) app.loginCheckReadyCallback(status);
+    }
+    if (!silent) showLoginPrompt();
+    return reject({ ...body, code: 401 });
+  }
+  if (res.statusCode >= 200 && res.statusCode < 300 && successCodes.includes(body.code)) return resolve(body);
+  if (!silent) wx.showToast({ title: body.msg || body.message || '请求失败', icon: 'none' });
+  reject({ ...body, statusCode: res.statusCode });
+}
 function request({ url, method = 'GET', data = {}, needAuth = false, silent = false }) {
   return new Promise((resolve, reject) => {
     const token = wx.getStorageSync('token');
@@ -11,20 +28,7 @@ function request({ url, method = 'GET', data = {}, needAuth = false, silent = fa
       url: BASE_URL + url, method, data, timeout: 15000,
       header: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       success(res) {
-        const body = res.data || {};
-        if (res.statusCode === 401 || body.code === 401) {
-          if (wx.getStorageSync('token') === token) {
-            wx.removeStorageSync('token'); wx.removeStorageSync('userInfo');
-            const app = getApp(); const status = { isLogin: false, userInfo: null };
-            Object.assign(app.globalData, status);
-            if (app.loginCheckReadyCallback) app.loginCheckReadyCallback(status);
-          }
-          if (!silent) showLoginPrompt();
-          return reject(body);
-        }
-        if (res.statusCode >= 200 && res.statusCode < 300 && body.code === 0) return resolve(body);
-        if (!silent) wx.showToast({ title: body.msg || body.message || '请求失败', icon: 'none' });
-        reject(body);
+        handleResponse(res, token, silent, resolve, reject);
       },
       fail(err) { if (!silent) wx.showToast({ title: '网络连接失败，请检查服务', icon: 'none' }); reject(err); },
     });
@@ -41,4 +45,4 @@ function showLoginPrompt() {
     }, complete() { prompting = false; },
   });
 }
-module.exports = { request, showLoginPrompt, BASE_URL };
+module.exports = { request, showLoginPrompt, BASE_URL, handleResponse };

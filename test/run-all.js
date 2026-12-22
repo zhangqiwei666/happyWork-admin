@@ -18,6 +18,7 @@ const { runTests } = require('./test-api');
 const { runMoodTests } = require('./test-mood');
 const { runCardApiTests } = require('./test-card-share');
 const { runLoginTests } = require('./test-login');
+const { runFrontendIntegrationTests } = require('./test-frontend-integration');
 
 const PORT = 3000;
 const server = http.createServer(app);
@@ -27,6 +28,7 @@ server.listen(PORT, async () => {
 
   try {
     await runLoginTests();
+    await runFrontendIntegrationTests();
     console.log('\n==============================================');
     console.log('  1. 测试微信一键登录与鉴权流程 (test-api.js)');
     console.log('==============================================');

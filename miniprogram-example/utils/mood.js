@@ -4,10 +4,10 @@ const { request } = require('./request');
  * 上传/发布今日心情卡片
  * @param {Object} params
  * @param {string} params.moodType 心情类型: happy, excited, peaceful, tired, sad 等
- * @param {number} params.moodScore 心情指数 1-10
+ * @param {number} params.moodScore 兼容字段，当前后端不保存
  * @param {string} params.content 心情文字内容
- * @param {string} params.bgTheme 卡片背景风格: default, sunset, cyberpunk, forest
- * @param {Array<string>} params.images 配图列表
+ * @param {string} params.bgTheme 仅创建响应回显，后端不持久保存
+ * @param {Array<string>} params.images 兼容字段，当前后端不保存
  */
 async function createMoodCard(params) {
   return request({
@@ -32,9 +32,9 @@ async function getTodayMoodCard() {
 /**
  * 评论别人分享的心情记录卡片
  * @param {Object} params
- * @param {number} params.cardId 卡片 ID
+ * @param {string} params.cardId 卡片 ID（c_...）
  * @param {string} params.content 评论内容
- * @param {number} [params.replyToCommentId] 可选回复某条评论的 ID
+ * 当前后端不支持回复关系，replyToCommentId 不会保存。
  */
 async function postComment(params) {
   return request({
@@ -47,7 +47,7 @@ async function postComment(params) {
 
 /**
  * 获取某张卡片的评论列表
- * @param {number} cardId 卡片 ID
+ * @param {string} cardId 卡片 ID
  * @param {number} [page=1]
  * @param {number} [pageSize=20]
  */
@@ -61,7 +61,7 @@ async function getCardComments(cardId, page = 1, pageSize = 20) {
 
 /**
  * 点赞/取消点赞心情卡片
- * @param {number} cardId
+ * @param {string} cardId
  */
 async function toggleCardLike(cardId) {
   return request({
@@ -86,6 +86,8 @@ async function getSquareCards(page = 1, pageSize = 10, moodType = null) {
 }
 
 module.exports = {
+  getMyMoodCards: (page = 1, pageSize = 10) => request({ url: '/api/mood/my-list', data: { page, pageSize }, needAuth: true }),
+  getMoodCardDetail: (id) => request({ url: '/api/mood/detail/' + encodeURIComponent(id), needAuth: true }),
   createMoodCard,
   getTodayMoodCard,
   postComment,

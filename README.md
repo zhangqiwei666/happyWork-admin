@@ -1,5 +1,7 @@
 # 娱乐小程序后台服务 (Entertainment Mini-Program Backend)
 
+前端对接请查看 [小程序接口联调说明](docs/frontend-integration.md)，包含全部接口、字段差异、前端封装用法与验收清单。
+
 ## 退出登录
 
 小程序调用 `POST /api/auth/logout`，请求头携带 `Authorization: Bearer <token>`，无需请求体。成功响应为 HTTP 200、`{ "code": 0, "msg": "退出登录成功" }`。

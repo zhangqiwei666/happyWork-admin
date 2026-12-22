@@ -1,6 +1,6 @@
 const app = getApp();
 const { wxLoginAction, logout } = require('../../utils/auth');
-const { request } = require('../../utils/request');
+const { getProfile } = require('../../utils/user');
 Page({
   data: { isLogin: false, userInfo: null, loggingIn: false, loggingOut: false },
   onLoad() {
@@ -30,7 +30,7 @@ Page({
   },
   async handleGetCoins() {
     try {
-      const res = await request({ url: '/api/user/profile', needAuth: true });
+      const res = await getProfile();
       wx.showModal({ title: '我的娱乐账户', content: '昵称: ' + res.data.nickname + '\n金币: ' + res.data.coins + ' 币', showCancel: false });
     } catch (err) { /* 请求层已提示错误或引导登录 */ }
   },
