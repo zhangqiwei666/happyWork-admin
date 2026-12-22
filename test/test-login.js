@@ -79,9 +79,38 @@ async function runLoginTests() {
     config.wechat.appSecret = '';
     assert.equal((await api('POST', '/api/auth/wx-login', { code: 'missing-config' })).status, 503);
     await testMiniProgram();
+    testRevocationPersistence();
     console.log('PASS: 微信登录注册、重复登录、手机号、鉴权、错误处理及前端登录回归测试');
   } finally {
     global.fetch = savedFetch; config.wechat.appSecret = savedSecret; config.wechat.allowMockLogin = savedMock;
+  }
+}
+function testRevocationPersistence() {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const os = require('node:os');
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'miniapp-logout-'));
+  const database = path.join(dir, 'test.db');
+  const env = { ...process.env, DB_PATH: database, JWT_SECRET: 'logout-persistence-test' };
+  try {
+    const output = execFileSync(process.execPath, ['-e', `
+      const { generateToken, verifyToken, revokeToken } = require('./src/utils/jwt');
+      const token = generateToken({ userId: 1 });
+      revokeToken(token, verifyToken(token).exp);
+      require('./src/db').db.close();
+      console.log(token);
+    `], { cwd: path.resolve(__dirname, '..'), env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    const token = output.trim().split(/\r?\n/).pop();
+    execFileSync(process.execPath, ['-e', `
+      const assert = require('node:assert/strict');
+      const { verifyToken } = require('./src/utils/jwt');
+      assert.equal(verifyToken(process.env.REVOKED_TEST_TOKEN), null);
+      require('./src/db').db.close();
+    `], { cwd: path.resolve(__dirname, '..'), env: { ...env, REVOKED_TEST_TOKEN: token }, stdio: ['pipe', 'pipe', 'pipe'] });
+  } finally {
+    if (fs.existsSync(database)) fs.unlinkSync(database);
+    fs.rmdirSync(dir);
   }
 }
 async function testMiniProgram() {

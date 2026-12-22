@@ -1,5 +1,15 @@
 # 娱乐小程序后台服务 (Entertainment Mini-Program Backend)
 
+## 退出登录
+
+小程序调用 `POST /api/auth/logout`，请求头携带 `Authorization: Bearer <token>`，无需请求体。成功响应为 HTTP 200、`{ "code": 0, "msg": "退出登录成功" }`。
+
+后端把当前 Token 的 SHA-256 摘要和到期时间写入 SQLite 的 `revoked_tokens` 表，后续鉴权会拒绝这个 Token。数据库自动建表，撤销记录在服务重启后仍有效，过期记录按需清理。每次登录签发唯一的 `jti`，退出当前凭证不影响其他独立登录的凭证。
+
+前端等待服务端撤销成功后清除缓存、全局用户信息和页面状态；重复退出或凭证已经无效时返回 401，前端按已退出处理。网络或服务异常时保留凭证并提示重试，避免误报成功。退出按钮在请求期间禁用。
+
+SQLite 文件必须持久保存；多个独立服务实例应共享撤销存储。退出不会中断已经通过鉴权并正在执行的请求。
+
 专为娱乐/解压小程序定制的高性能、轻量化 Node.js 后台服务。
 已完整对接微信小程序原生端，并完美实现：**微信一键登录鉴权**、**每次请求强制/可选鉴权**、**记录今日心情并生成/上传分享卡片**、**评论别人分享的心情卡片及轻互动**。
 
@@ -16,7 +26,7 @@
    - `getPhoneNumber`：解析手机号快速验证组件令牌
    - `msgSecCheck` (v2)：评论与卡片用户文本安全审核
 4. **安全鉴权**：
-   - 采用行业标准的无状态 **JWT (JSON Web Token)**，支持 Bearer Token
+   - 采用 **JWT (JSON Web Token)**，支持 Bearer Token；SQLite 保存退出凭证的摘要，实现立即撤销
    - 严格鉴权：未登录或 Token 失效统一返回 `code: 401`，小程序端自动弹出登录弹窗
    - 可选鉴权：好友通过分享查看卡片详情与评论列表时允许未登录访问（不返回 401），登录后自动计算 `isOwner` 和 `myReactions`
 5. **接口规范**：
@@ -157,7 +167,7 @@ npm test
 1. 复制 .env.example 为 .env（已有配置无需覆盖），填写 WX_APP_SECRET 和随机 JWT_SECRET。真实登录保持 WX_ALLOW_MOCK_LOGIN=false。
 2. 运行 npm start。微信开发者工具导入 miniprogram-example 目录，使用对应 AppID。
 3. 修改 miniprogram-example/utils/request.js 的 BASE_URL。开发工具本地调试可关闭合法域名校验；真机填写可访问的局域网 IP，正式环境使用已配置 request 合法域名的 HTTPS 地址。
-4. 点击“微信一键快捷登录”：wx.login 获取 code，POST /api/auth/wx-login，成功码为 0；JWT 缓存后随请求发送。启动时 GET /api/auth/check 恢复登录态，401 清除本地和全局状态。退出登录清除本机凭证，已签发 JWT 按原有效期到期。
+4. 点击“微信一键快捷登录”：wx.login 获取 code，POST /api/auth/wx-login，成功码为 0；JWT 缓存后随请求发送。启动时 GET /api/auth/check 恢复登录态，401 清除本地和全局状态。退出时先调用 POST /api/auth/logout 撤销当前 JWT，再清除本地和全局状态。
 5. 手机号是可选项：将 getPhoneNumber 事件中 detail.code 作为 wxLoginAction({ phoneCode }) 参数传入；用户拒绝授权时不要提交手机号凭证。它与 wx.login 的 code 不同。手机号获取失败会返回错误，请重新授权重试。普通快捷登录无需手机号授权，昵称头像默认使用应用资料。
 
 运行 npm test 验证登录与现有心情卡片接口；测试使用内存数据库与模拟微信响应，不访问真实微信服务。真实微信登录还需在微信开发者工具或真机使用有效 code 联调。
