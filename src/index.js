@@ -68,7 +68,7 @@ app.use((err, req, res, next) => {
 
 // 启动服务
 if (require.main === module) {
-  app.listen(config.port, () => {
+  app.listen(config.port, config.host, () => {
     console.log('====================================================');
     console.log(` 🎮 娱乐小程序后台服务已就绪`);
     console.log(` 🚀 监听端口: http://localhost:${config.port}`);

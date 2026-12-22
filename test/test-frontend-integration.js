@@ -29,7 +29,7 @@ async function runFrontendIntegrationTests() {
       if (method === 'GET') {
         Object.entries(options.data || {}).forEach(([key, value]) => url.searchParams.set(key, value));
       }
-      send({ hostname: url.hostname, port: url.port, path: url.pathname + url.search, method, headers: options.header },
+      send({ hostname: 'localhost', port: 3000, path: url.pathname.replace(/^\/miniapp(?=\/)/, '') + url.search, method, headers: options.header },
         method === 'GET' ? undefined : JSON.stringify(options.data || {}),
         (statusCode, raw) => options.success({ statusCode, data: JSON.parse(raw) }), options.fail);
     },
@@ -43,7 +43,7 @@ async function runFrontendIntegrationTests() {
         image, Buffer.from('\r\n--' + boundary + '--\r\n'),
       ]);
       const url = new URL(options.url);
-      send({ hostname: url.hostname, port: url.port, path: url.pathname, method: 'POST',
+      send({ hostname: 'localhost', port: 3000, path: url.pathname.replace(/^\/miniapp(?=\/)/, ''), method: 'POST',
         headers: { ...options.header, 'Content-Type': 'multipart/form-data; boundary=' + boundary, 'Content-Length': body.length },
       }, body, (statusCode, data) => options.success({ statusCode, data }), options.fail);
     },
@@ -80,7 +80,7 @@ async function runFrontendIntegrationTests() {
     assert.ok((await mood.getMyMoodCards()).data.list.some((card) => card.id === id));
     const image = await upload.uploadImage('mock-local-image.png');
     uploadedFile = image.data.filename;
-    assert.equal(image.code, 200); assert.ok(image.data.url.startsWith('http://localhost:3000/uploads/'));
+    assert.equal(image.code, 200); assert.ok(image.data.url.startsWith(require('../miniprogram-example/utils/request').BASE_URL + '/uploads/'));
     await user.updateProfile({ avatarUrl: image.data.url });
     assert.equal(app.globalData.userInfo.avatar_url, image.data.url);
     await auth.logout();

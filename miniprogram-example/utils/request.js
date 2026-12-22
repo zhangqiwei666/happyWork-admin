@@ -1,4 +1,5 @@
-const BASE_URL = 'http://localhost:3000';
+// 开发者工具及真机联调使用的 HTTPS 服务地址。
+const BASE_URL = 'https://aiballs.cn/miniapp';
 let prompting = false;
 // JSON 请求与上传共用失效处理；上传单独兼容后端现有业务码 200。
 function handleResponse(res, token, silent, resolve, reject, successCodes = [0]) {

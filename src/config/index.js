@@ -3,6 +3,7 @@ require('dotenv').config();
 
 const config = {
   port: parseInt(process.env.PORT, 10) || 3000,
+  host: process.env.HOST || '0.0.0.0',
   env: process.env.NODE_ENV || 'development',
   wechat: {
     appId: process.env.WX_APP_ID || 'wx9ac09b5759f2f287',

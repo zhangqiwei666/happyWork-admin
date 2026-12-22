@@ -1,0 +1,24 @@
+[Unit]
+Description=Entertainment WeChat Miniapp API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=miniapp
+Group=miniapp
+WorkingDirectory=/opt/entertainment-miniapp
+EnvironmentFile=/opt/entertainment-miniapp/.env
+ExecStart=/opt/entertainment-miniapp/runtime/node /opt/entertainment-miniapp/src/index.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/entertainment-miniapp/data /opt/entertainment-miniapp/public/uploads
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
