@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+node_modules
+data
+public/uploads
+test
+miniprogram-example
+docs
+dist
+*.log
